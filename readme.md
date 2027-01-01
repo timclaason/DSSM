@@ -107,6 +107,11 @@ The tests start a real server against an in-memory database and exercise the API
   them, and Block also stops them from replying to, reacting to or sharing your posts.
 - **Feed:** your posts plus your connections', newest first; an "Everyone" view; and
   per-person profile feeds.
+- **Alerts:** when someone replies to you (or in a thread you started), reacts to your
+  statement, or adds you as a friend or acquaintance. The header shows how many are
+  unread. Nobody is alerted about people they've muted or blocked, changing a reaction
+  doesn't send a second alert, and taking a reaction back or unfriending quietly removes
+  it. Read alerts are deleted after 90 days.
 - **Administration:** verify, limit to reading, suspend (optionally for some days), ban,
   reinstate, and grant or remove admin rights. Bans and suspensions take effect on the
   person's next request.
@@ -129,6 +134,8 @@ REST, built with [Feathers](https://feathersjs.com) on Koa. Send the token from
 | `POST /shares`, `DELETE /shares/:UserPostId` | Share or un-share `{ UserStatementId }` |
 | `POST /reactions`, `DELETE /reactions/:UserStatementId` | `{ UserStatementId, Reaction }` |
 | `GET /feed?scope=connections\|everyone\|user&SystemUserId=&before=&limit=` | Newest first; page with `before=nextBefore` |
+| `GET /alerts[?unread=true&before=&limit=]` | Your alerts, newest first, with `unreadCount` (`limit=0` returns only the count) |
+| `PATCH /alerts/:id`, `PATCH /alerts` | `{ IsRead }` for one alert, or for all of yours |
 | `POST /admin-actions` | Admins: `{ SystemUserId, Action, Days? }`, where Action is verify, activate, limit, suspend, ban, promote, demote or reset-password (which returns `TemporaryPassword`) |
 
 ## Layout
@@ -142,6 +149,7 @@ src/services/       one file per area of the API
 src/policy.js       account status, limits, blocking rules
 src/security.js     headers, error hiding, the shared sign-in check
 src/ratelimit.js    sign-in and sign-up limits
+src/alerts.js       when alerts are created and removed
 scripts/backup.js   npm run backup
 src/hydrate.js      builds the statement and post objects the API returns
 public/             the browser app (plain HTML, CSS and JavaScript)
@@ -151,5 +159,6 @@ test/               end-to-end tests
 ## Planned
 
 See https://github.com/timclaason/DSSM/issues. Still to come: polls and direct messages
-(#7, #8), alerts and invites (#6), search by post text and privacy settings (#12), and
-groups (#13).
+(#7, #8), invites (#6), search by post text and privacy settings (#12), and groups (#13).
+Alerts arrive by checking every 30 seconds; pushing them instantly over a websocket could
+come later.

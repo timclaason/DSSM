@@ -11,6 +11,7 @@ const connections = require('./services/connections')
 const statements = require('./services/statements')
 const feed = require('./services/feed')
 const admin = require('./services/admin')
+const alerts = require('./services/alerts')
 const { createLimiters } = require('./ratelimit')
 const { securityHeaders, clientIp, httpErrorHandler, hideInternalErrors } = require('./security')
 
@@ -48,6 +49,7 @@ function createApp ({
   app.configure(statements)
   app.configure(feed)
   app.configure(admin)
+  app.configure(alerts)
 
   app.hooks({ error: { all: [hideInternalErrors] } })
   return app
