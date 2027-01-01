@@ -1,0 +1,10 @@
+# Used by docker-compose.yml. Caddy gets an HTTPS certificate for DSSM_DOMAIN
+# and passes requests to DSSM, adding X-Forwarded-For and X-Forwarded-Proto.
+#
+# Without Docker, the same two lines work with your real domain and
+# localhost:3030 in place of the placeholders.
+
+{$DSSM_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy dssm:3030
+}

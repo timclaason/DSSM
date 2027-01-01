@@ -13,18 +13,28 @@ async function purgeExpiredStatements (knex) {
     .del()
 }
 
-/** Purge now, then hourly. Returns a function that stops the timer. */
+/**
+ * Purge now, then hourly. Returns an async function that stops the timer and
+ * waits for a purge in progress, so the database can then be closed safely.
+ */
 function schedulePurge (knex, log = console) {
-  const run = () => Promise.all([purgeExpiredStatements(knex), purgeOldAlerts(knex)])
-    .then(([statements, alerts]) => {
-      if (statements) log.info(`Purged ${statements} expired statement(s).`)
-      if (alerts) log.info(`Purged ${alerts} old read alert(s).`)
-    })
-    .catch(error => log.error('Purge failed:', error))
+  let current = Promise.resolve()
+  const run = () => {
+    current = Promise.all([purgeExpiredStatements(knex), purgeOldAlerts(knex)])
+      .then(([statements, alerts]) => {
+        if (statements) log.info(`Purged ${statements} expired statement(s).`)
+        if (alerts) log.info(`Purged ${alerts} old read alert(s).`)
+      })
+      .catch(error => log.error('Purge failed:', error))
+    return current
+  }
   run()
   const timer = setInterval(run, 60 * 60 * 1000)
   timer.unref()
-  return () => clearInterval(timer)
+  return () => {
+    clearInterval(timer)
+    return current
+  }
 }
 
 module.exports = { purgeExpiredStatements, schedulePurge }

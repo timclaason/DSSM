@@ -25,7 +25,8 @@ Migrations run automatically at startup. `npm run init` still runs them on their
 | `PORT` | `3030` | Port to listen on |
 | `NODE_ENV` | `development` | Which `knexfile.js` environment to use |
 | `DSSM_DB` | `db/dev.db3` (`db/prod.db3` in production) | SQLite database file |
-| `DSSM_SECRET` | generated into `db/secret.key` | Secret used to sign sign-in tokens |
+| `HOST` | `0.0.0.0` | Address to listen on (`127.0.0.1` to accept only local connections) |
+| `DSSM_SECRET` | generated into `secret.key` next to the database | Secret used to sign sign-in tokens |
 | `DSSM_TRUST_PROXY` | off | Set to `1` only behind a reverse proxy (see below) |
 
 To start over with a fresh site, stop the server and delete the database file
@@ -33,11 +34,35 @@ To start over with a fresh site, stop the server and delete the database file
 
 ## Running it for real
 
-DSSM is meant to run as one site per install, as a single Node process.
+DSSM runs as one site per install, as a single Node process behind HTTPS. There are two
+ready-made ways to do that. Either way, everything worth keeping is one folder: the SQLite
+database and `secret.key` next to it.
 
-**Put it behind HTTPS.** Sign-in tokens and passwords travel with every request, so
-never expose plain HTTP to the internet. The simplest setup is a reverse proxy such as
-[Caddy](https://caddyserver.com), which gets certificates automatically:
+### Option 1: Docker Compose (simplest)
+
+You need a server with Docker, a domain name pointing at it, and ports 80 and 443 open.
+
+```sh
+git clone https://github.com/timclaason/DSSM.git && cd DSSM
+echo "DSSM_DOMAIN=social.example.com" > .env
+docker compose up -d
+```
+
+Then visit `https://social.example.com` and set up your site. [Caddy](https://caddyserver.com)
+gets and renews the HTTPS certificate automatically and is the only thing exposed to the
+internet. DSSM keeps its data in the `dssm-data` volume.
+
+- Logs: `docker compose logs -f dssm`
+- Update: `git pull && docker compose up -d --build`
+- Back up: `docker compose exec dssm npm run backup -- /data/backups`, then copy the
+  backup out of the volume along with `secret.key`, e.g. with
+  `docker compose cp dssm:/data ./dssm-data-copy`
+
+### Option 2: systemd, without Docker
+
+Install Node.js 20 or later and Caddy on the server, then follow the steps at the top of
+[`deploy/dssm.service`](deploy/dssm.service). DSSM listens only on `127.0.0.1:3030` and
+keeps its data in `/var/lib/dssm`. Point Caddy at it in `/etc/caddy/Caddyfile`:
 
 ```
 social.example.com {
@@ -45,32 +70,30 @@ social.example.com {
 }
 ```
 
-Then start DSSM with the proxy trusted, so it sees visitors' real IP addresses (for the
-sign-in limits) and knows requests arrived over HTTPS:
+- Logs: `journalctl -u dssm -f`
+- Update: pull the new code into `/opt/dssm`, run `npm ci --omit=dev`, then
+  `sudo systemctl restart dssm`
+- Back up: `cd /opt/dssm && sudo -u dssm NODE_ENV=production DSSM_DB=/var/lib/dssm/dssm.db3 npm run backup -- /var/lib/dssm/backups`
 
-```sh
-NODE_ENV=production DSSM_TRUST_PROXY=1 npm start
-```
+### Things that apply either way
 
-Don't set `DSSM_TRUST_PROXY` if DSSM is reachable directly, or anyone could fake their IP
-address to get around the sign-in limits. Keep DSSM listening only on the proxy's machine
-(or firewall the port).
+**Proxy trust.** Both setups set `DSSM_TRUST_PROXY=1`, so DSSM sees visitors' real IP
+addresses (for the sign-in limits) and knows requests arrived over HTTPS. That's safe only
+because DSSM can't be reached except through the proxy. Never set it on a DSSM that is
+reachable directly, or anyone could fake their IP address.
 
-**Keep it running** with whatever your server uses: a systemd service, `pm2`, or a
-container with a restart policy. Migrations run at startup, so updating is: pull the new
-code, `npm ci`, restart.
+**Health.** `GET /health` answers `{"status":"ok"}` when DSSM can reach its database and
+503 otherwise. Docker uses it, and it suits any uptime monitor.
 
-**Back it up.** Everything lives in one SQLite file, plus the signing secret.
+**Stopping and updating.** On SIGTERM (`docker stop`, `systemctl stop`, Ctrl+C), DSSM
+finishes requests in flight, closes the database cleanly and exits. Migrations run at
+startup, so an update is just new code and a restart.
 
-```sh
-NODE_ENV=production npm run backup              # writes to backups/
-NODE_ENV=production npm run backup -- /some/dir
-```
-
-The backup is safe to take while the site is running. Don't copy the `.db3` file directly
-while the site is up; you can catch it mid-write. Also keep `db/secret.key` (or your
-`DSSM_SECRET`) somewhere safe. Without it, a restored site works but everyone has to sign
-in again. To restore, stop DSSM, put the backup file at the `DSSM_DB` path, and start it.
+**Backups.** `npm run backup` is safe while the site is running. Don't copy the `.db3`
+file directly while the site is up; recent changes may still be in its `-wal` file. Keep
+`secret.key` (or your `DSSM_SECRET`) with your backups. Without it, a restored site works
+but everyone has to sign in again. To restore, stop DSSM, put the backup file at the
+`DSSM_DB` path (Docker: `/data/dssm.db3`), and start it.
 
 **Built-in protections:**
 
@@ -141,7 +164,10 @@ REST, built with [Feathers](https://feathersjs.com) on Koa. Send the token from
 ## Layout
 
 ```
-index.js            starts the server
+index.js            starts the server and handles shutdown signals
+src/server.js       start and clean stop
+src/health.js       GET /health
+Dockerfile, docker-compose.yml, deploy/   ready-made deployments
 knexfile.js         database configuration (SQLite)
 migrations/         schema
 src/app.js          wires the Feathers app together

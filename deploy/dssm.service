@@ -1,0 +1,50 @@
+# systemd unit for running DSSM directly on a Linux server (without Docker),
+# behind a reverse proxy such as Caddy on the same machine.
+#
+#   sudo useradd --system --home /var/lib/dssm --shell /usr/sbin/nologin dssm
+#   sudo mkdir -p /opt/dssm /var/lib/dssm && sudo chown dssm:dssm /var/lib/dssm
+#   (put the DSSM code in /opt/dssm, then: cd /opt/dssm && sudo npm ci --omit=dev)
+#   sudo cp deploy/dssm.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now dssm
+#   journalctl -u dssm -f        # logs
+
+[Unit]
+Description=DSSM social site
+After=network.target
+
+[Service]
+Type=simple
+User=dssm
+Group=dssm
+WorkingDirectory=/opt/dssm
+# Adjust if Node is installed elsewhere (check with: which node).
+ExecStart=/usr/bin/node index.js
+Environment=NODE_ENV=production
+Environment=PORT=3030
+# Only the reverse proxy on this machine can reach DSSM, so trusting it is safe.
+Environment=HOST=127.0.0.1
+Environment=DSSM_TRUST_PROXY=1
+# The database and secret.key live here; back up this folder.
+Environment=DSSM_DB=/var/lib/dssm/dssm.db3
+
+Restart=on-failure
+RestartSec=5
+# DSSM finishes requests in flight and closes the database on SIGTERM.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# Sandboxing: DSSM only needs to write to its data folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/dssm
+
+[Install]
+WantedBy=multi-user.target

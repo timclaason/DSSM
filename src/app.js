@@ -14,6 +14,7 @@ const admin = require('./services/admin')
 const alerts = require('./services/alerts')
 const { createLimiters } = require('./ratelimit')
 const { securityHeaders, clientIp, httpErrorHandler, hideInternalErrors } = require('./security')
+const { health } = require('./health')
 
 /**
  * Build the DSSM application.
@@ -35,6 +36,7 @@ function createApp ({
 
   app.use(httpErrorHandler())
   app.use(securityHeaders())
+  app.use(health(knex))
   app.use(serveStatic(publicDir))
   app.use(clientIp())
   app.use(parseAuthentication())
