@@ -1,19 +1,24 @@
 // Administrator actions on accounts (issue #5): verify, limit, suspend, ban,
-// reinstate, and grant or remove administrator rights.
+// reinstate, grant or remove administrator rights, and reset a password.
 //
 //   POST /admin-actions { SystemUserId, Action, Days? }
 //
 // Limit and suspend take an optional Days; once it passes, the account returns
 // to Active the next time the person signs in or makes a request.
+//
+// reset-password signs the person out everywhere and returns a one-time
+// TemporaryPassword for the admin to pass on. After signing in with it, the
+// person must choose a new password before doing anything else.
 
-const { authenticate } = require('@feathersjs/authentication')
+const crypto = require('crypto')
+const { requireAuth } = require('../security')
 const { BadRequest, NotFound } = require('@feathersjs/errors')
 const { validate, Type, Id } = require('../validate')
 const { assertAdmin } = require('../policy')
 const { USER_STATUS } = require('../lookups')
 
-const ACTIONS = ['verify', 'activate', 'limit', 'suspend', 'ban', 'promote', 'demote']
-const NOT_ON_SELF = ['limit', 'suspend', 'ban', 'demote']
+const ACTIONS = ['verify', 'activate', 'limit', 'suspend', 'ban', 'promote', 'demote', 'reset-password']
+const NOT_ON_SELF = ['limit', 'suspend', 'ban', 'demote', 'reset-password']
 
 const actionSchema = Type.Object({
   SystemUserId: Id,
@@ -43,20 +48,34 @@ class AdminActionsService {
       suspend: { UserStatusId: USER_STATUS.Suspended, StatusGoodUntil: until },
       ban: { UserStatusId: USER_STATUS.Banned, StatusGoodUntil: null },
       promote: { IsAdmin: true },
-      demote: { IsAdmin: false }
+      demote: { IsAdmin: false },
+      'reset-password': {}
     }[Action]
     if (Action === 'verify' && target.UserStatusId !== USER_STATUS.Unverified) {
       throw new BadRequest('That account is already verified.')
     }
 
+    let TemporaryPassword
+    if (Action === 'reset-password') {
+      // 12 characters from an alphabet without look-alikes (no 0/O, 1/l/I).
+      const alphabet = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+      TemporaryPassword = Array.from({ length: 12 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('')
+      const [local] = this.app.service('authentication').getStrategies('local')
+      Object.assign(changes, {
+        Password: await local.hashPassword(TemporaryPassword),
+        MustChangePassword: true,
+        TokenVersion: knex.raw('?? + 1', ['TokenVersion'])
+      })
+    }
+
     await knex('SystemUser').where('SystemUserId', SystemUserId)
       .update({ ...changes, updated_at: knex.fn.now() })
-    const { Password, ...user } = await this.app.service('users').get(SystemUserId)
-    return { Action, user }
+    const { Password, TokenVersion, ...user } = await this.app.service('users').get(SystemUserId)
+    return TemporaryPassword ? { Action, user, TemporaryPassword } : { Action, user }
   }
 }
 
 module.exports = app => {
   app.use('admin-actions', new AdminActionsService(app), { methods: ['create'] })
-  app.service('admin-actions').hooks({ before: { all: [authenticate('jwt')] } })
+  app.service('admin-actions').hooks({ before: { all: requireAuth } })
 }

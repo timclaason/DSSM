@@ -1,6 +1,6 @@
 // Statements (posts and replies), shares and reactions.
 
-const { authenticate } = require('@feathersjs/authentication')
+const { requireAuth } = require('../security')
 const { BadRequest, Forbidden, NotFound } = require('@feathersjs/errors')
 const { validate, Type, Id } = require('../validate')
 const {
@@ -206,6 +206,6 @@ module.exports = app => {
   app.use('shares', new SharesService(app), { methods: ['create', 'remove'] })
   app.use('reactions', new ReactionsService(app), { methods: ['create', 'remove'] })
   for (const name of ['statements', 'shares', 'reactions']) {
-    app.service(name).hooks({ before: { all: [authenticate('jwt')] } })
+    app.service(name).hooks({ before: { all: requireAuth } })
   }
 }

@@ -9,7 +9,7 @@
 // Muted, blocked, blocking and banned people never appear, and neither does
 // anything they wrote that someone else shared.
 
-const { authenticate } = require('@feathersjs/authentication')
+const { requireAuth } = require('../security')
 const { BadRequest, NotFound } = require('@feathersjs/errors')
 const { hiddenUserIds } = require('../policy')
 const { hydratePosts } = require('../hydrate')
@@ -67,5 +67,5 @@ class FeedService {
 
 module.exports = app => {
   app.use('feed', new FeedService(app), { methods: ['find'] })
-  app.service('feed').hooks({ before: { all: [authenticate('jwt')] } })
+  app.service('feed').hooks({ before: { all: requireAuth } })
 }

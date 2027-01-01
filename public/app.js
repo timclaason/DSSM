@@ -213,6 +213,35 @@ function renderAuth (mode = 'signin') {
     form))
 }
 
+// ---------- forced password change (after an admin reset) ----------
+
+function renderForcedPasswordChange () {
+  const me = state.user
+  const form = h('form', {
+    class: 'card',
+    onsubmit: attempt(async event => {
+      event.preventDefault()
+      const { Password, Confirm } = formData(form)
+      if (Password !== Confirm) return toast("The two passwords don't match.")
+      await api('PATCH', `/users/${me.SystemUserId}`, { Password })
+      // Changing the password ends every session, this one included.
+      await signIn(me.Email, Password)
+      toast('Password changed.')
+      route()
+    })
+  },
+  h('p', {}, 'An administrator reset your password. Choose a new one to continue.'),
+  field('New password', h('input', { name: 'Password', type: 'password', required: true, minlength: 8, autocomplete: 'new-password', autofocus: true })),
+  field('Type it again', h('input', { name: 'Confirm', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' })),
+  h('div', { class: 'spread', style: 'margin-top:14px' },
+    h('button', { class: 'primary', type: 'submit' }, 'Save password'),
+    h('button', { class: 'link', type: 'button', onclick: () => signOut() }, 'Sign out')))
+
+  mount(h('div', { class: 'narrow' },
+    h('div', { class: 'hero' }, h('h1', {}, 'Choose a new password'), h('p', {}, `Signed in as ${me.Email}`)),
+    form))
+}
+
 // ---------- layout and routing ----------
 
 function layout (active, ...content) {
@@ -236,6 +265,7 @@ function layout (active, ...content) {
 
 function route () {
   if (!state.user) return boot()
+  if (state.user.MustChangePassword) return renderForcedPasswordChange()
   const [, page, id] = location.hash.replace(/^#\/?/, '').match(/^([^/?]*)\/?([^?]*)/) || []
   const view = {
     '': renderHome,
@@ -449,10 +479,19 @@ function editProfileForm (user) {
     onsubmit: attempt(async event => {
       event.preventDefault()
       const data = formData(form)
-      if (!data.Password) delete data.Password
+      if (!data.Password) {
+        delete data.Password
+        delete data.CurrentPassword
+      }
       data.Bio = data.Bio || null
       await api('PATCH', `/users/${user.SystemUserId}`, data)
-      toast('Profile saved.')
+      if (data.Password) {
+        // Changing the password ends every session, this one included.
+        await signIn(user.Email, data.Password)
+        toast('Password changed. You were signed out everywhere else.')
+      } else {
+        toast('Profile saved.')
+      }
       renderProfile(user.SystemUserId)
     })
   },
@@ -460,7 +499,9 @@ function editProfileForm (user) {
     field('First name', h('input', { name: 'FirstName', value: user.FirstName, required: true })),
     field('Last name', h('input', { name: 'LastName', value: user.LastName, required: true }))),
   field('Bio', h('textarea', { name: 'Bio', maxlength: 500 }, user.Bio || '')),
-  field('New password', h('input', { name: 'Password', type: 'password', minlength: 8, autocomplete: 'new-password' }), 'Leave blank to keep your current password.'),
+  h('div', { class: 'grid2' },
+    field('New password', h('input', { name: 'Password', type: 'password', minlength: 8, autocomplete: 'new-password' }), 'Leave blank to keep your current password.'),
+    field('Current password', h('input', { name: 'CurrentPassword', type: 'password', autocomplete: 'current-password' }), 'Needed only to change your password.')),
   h('button', { class: 'primary', style: 'margin-top:10px' }, 'Save'))
   return h('div', {},
     h('button', { onclick: () => { form.style.display = form.style.display === 'none' ? 'block' : 'none' } }, 'Edit profile'),
@@ -494,10 +535,27 @@ async function renderAdmin () {
 
   const act = attempt(async (user, Action, Days) => {
     if (Action === 'ban' && !confirm(`Ban @${user.Username}? They will be signed out and hidden everywhere.`)) return
-    await api('POST', '/admin-actions', { SystemUserId: user.SystemUserId, Action, ...(Days ? { Days } : {}) })
-    toast(`Done: ${Action} @${user.Username}.`)
+    if (Action === 'reset-password' && !confirm(`Reset @${user.Username}'s password? They will be signed out everywhere and given a temporary password.`)) return
+    const result = await api('POST', '/admin-actions', { SystemUserId: user.SystemUserId, Action, ...(Days ? { Days } : {}) })
+    if (result.TemporaryPassword) {
+      state.adminNotice = { user, password: result.TemporaryPassword }
+    } else {
+      toast(`Done: ${Action} @${user.Username}.`)
+    }
     renderAdmin()
   })
+
+  // Shown once, right after a reset; it is never retrievable again.
+  const notice = state.adminNotice
+  state.adminNotice = null
+  const resetNotice = notice && h('div', { class: 'card focus' },
+    h('h2', {}, `Temporary password for @${notice.user.Username}`),
+    h('div', { class: 'row' },
+      h('code', { class: 'temp-password' }, notice.password),
+      navigator.clipboard && h('button', {
+        onclick: attempt(async () => { await navigator.clipboard.writeText(notice.password); toast('Copied.') })
+      }, 'Copy')),
+    h('p', { class: 'hint' }, `Give this to ${fullName(notice.user)} privately. It won't be shown again. They will choose their own password when they sign in.`))
 
   const actionCell = user => {
     if (user.SystemUserId === state.user.SystemUserId) return h('span', { class: 'hint' }, 'you')
@@ -507,7 +565,8 @@ async function renderAdmin () {
       user.Status !== 'Limited' && ['limit', 'Limit to reading'],
       user.Status !== 'Suspended' && ['suspend', 'Suspend'],
       user.Status !== 'Banned' && ['ban', 'Ban'],
-      user.IsAdmin ? ['demote', 'Remove admin'] : ['promote', 'Make admin']
+      user.IsAdmin ? ['demote', 'Remove admin'] : ['promote', 'Make admin'],
+      ['reset-password', 'Reset password']
     ].filter(Boolean)
     const select = h('select', {}, options.map(([value, label]) => h('option', { value }, label)))
     const days = h('input', { type: 'number', min: 1, placeholder: 'days', style: 'width:70px', title: 'For limit or suspend: how many days. Blank means until reinstated.' })
@@ -522,6 +581,7 @@ async function renderAdmin () {
     .map(([value, label]) => h('option', { value, selected: value === statusFilter }, label)))
 
   layout('admin',
+    resetNotice,
     h('div', { class: 'card' },
       h('div', { class: 'spread' }, h('h2', {}, 'Members'), h('div', { style: 'width:160px' }, filter)),
       h('table', {},

@@ -1,37 +1,16 @@
-// End-to-end tests: a real server on a random port, backed by in-memory SQLite.
+// End-to-end tests of the social features: a real server on in-memory SQLite.
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
-const knexFactory = require('knex')
-const knexfile = require('../knexfile')
-const { createApp } = require('../src/app')
+const { startTestServer, person, PASSWORD } = require('./helpers')
 const { purgeExpiredStatements } = require('../src/purge')
 
-let knex, server, base
+let knex, site
 const tokens = {}
 const ids = {}
 
-async function api (method, path, body, token) {
-  const res = await fetch(base + path, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
-    },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  })
-  const text = await res.text()
-  return { status: res.status, body: text ? JSON.parse(text) : null }
-}
+const api = (...args) => site.request(...args)
 
-const person = name => ({
-  Username: name,
-  FirstName: name[0].toUpperCase() + name.slice(1),
-  LastName: 'Tester',
-  Email: `${name}@example.com`,
-  Password: 'correct horse battery'
-})
-
-async function login (name, password = 'correct horse battery') {
+async function login (name, password = PASSWORD) {
   return api('POST', '/authentication', { strategy: 'local', Email: `${name}@example.com`, Password: password })
 }
 
@@ -49,17 +28,11 @@ const post = (name, Statement, ReplyToStatementId) =>
   api('POST', '/statements', { Statement, ...(ReplyToStatementId ? { ReplyToStatementId } : {}) }, tokens[name])
 
 before(async () => {
-  knex = knexFactory(knexfile.test)
-  await knex.migrate.latest()
-  const app = createApp({ knex, secret: 'test-secret-that-is-long-enough-for-hs256' })
-  server = await app.listen(0)
-  base = `http://localhost:${server.address().port}`
+  site = await startTestServer()
+  knex = site.knex
 })
 
-after(async () => {
-  await new Promise(resolve => server.close(resolve))
-  await knex.destroy()
-})
+after(() => site.close())
 
 test('a fresh site asks to be set up and refuses sign-ups until it is', async () => {
   const setup = await api('GET', '/setup')

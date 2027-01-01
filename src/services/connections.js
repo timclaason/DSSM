@@ -2,7 +2,7 @@
 // Friend and Acquaintance put that person's posts in your feed; Mute hides them;
 // Block hides them and stops them from interacting with you.
 
-const { authenticate } = require('@feathersjs/authentication')
+const { requireAuth } = require('../security')
 const { BadRequest, Forbidden, NotFound } = require('@feathersjs/errors')
 const { validate, Type, Id } = require('../validate')
 const { getSettings, assertCanParticipate, assertDailyLimit, hasBlocked } = require('../policy')
@@ -100,5 +100,5 @@ class ConnectionsService {
 
 module.exports = app => {
   app.use('connections', new ConnectionsService(app), { methods: ['find', 'create', 'remove'] })
-  app.service('connections').hooks({ before: { all: [authenticate('jwt')] } })
+  app.service('connections').hooks({ before: { all: requireAuth } })
 }

@@ -2,7 +2,7 @@
 // "your" social site. Setup names the site, sets its rules and creates the
 // first administrator; settings lets administrators change the rules later.
 
-const { authenticate } = require('@feathersjs/authentication')
+const { requireAuth } = require('../security')
 const { BadRequest, Forbidden } = require('@feathersjs/errors')
 const { validate, Type, Limit } = require('../validate')
 const { getSettings, assertAdmin } = require('../policy')
@@ -102,7 +102,7 @@ class SettingsService {
 module.exports = app => {
   app.use('setup', new SetupService(app), { methods: ['find', 'create'] })
   app.use('settings', new SettingsService(app), { methods: ['find', 'get', 'patch'] })
-  app.service('settings').hooks({ before: { patch: [authenticate('jwt')] } })
+  app.service('settings').hooks({ before: { patch: requireAuth } })
 }
 
 module.exports.DEFAULT_SETTINGS = DEFAULT_SETTINGS
