@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+db
+backups
+test
+deploy
+*.md
+Dockerfile
+docker-compose.yml
+.dockerignore

@@ -1,0 +1,41 @@
+# DSSM behind Caddy, which gets and renews HTTPS certificates automatically.
+#
+# 1. Point your domain's DNS at this server, and open ports 80 and 443.
+# 2. Put your domain in a .env file next to this one:   DSSM_DOMAIN=social.example.com
+# 3. docker compose up -d
+# 4. Visit https://social.example.com and set up your site.
+#
+# DSSM itself is not published to the outside; only Caddy is.
+
+services:
+  dssm:
+    build: .
+    restart: unless-stopped
+    environment:
+      # Safe here because only Caddy can reach DSSM.
+      DSSM_TRUST_PROXY: "1"
+    volumes:
+      - dssm-data:/data
+    stop_grace_period: 20s
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      dssm:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DSSM_DOMAIN: ${DSSM_DOMAIN:?Set DSSM_DOMAIN in .env to your site's domain name}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  dssm-data:
+  caddy-data:
+  caddy-config:

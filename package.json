@@ -7,7 +7,7 @@
     "init": "npx knex migrate:latest",
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "test": "NODE_ENV=test node --test test/*.test.js",
+    "test": "NODE_ENV=test node --test --test-timeout=30000 test/*.test.js",
     "backup": "node scripts/backup.js"
   },
   "repository": {

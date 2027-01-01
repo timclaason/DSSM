@@ -2,3 +2,4 @@ node_modules
 db/*.db3*
 db/secret.key
 backups/
+.env
