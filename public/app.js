@@ -8,8 +8,11 @@ const NATURES = ['Friend', 'Acquaintance', 'Mute', 'Block']
 const state = {
   token: localStorage.getItem('dssm.token'),
   user: null,
-  settings: null
+  settings: null,
+  unread: 0
 }
+
+const ALERT_POLL_MS = 30000
 
 // ---------- helpers ----------
 
@@ -257,6 +260,7 @@ function layout (active, ...content) {
       h('nav', {},
         link('#/', 'Home', 'home'),
         link('#/people', 'People', 'people'),
+        link('#/alerts', ['Alerts', h('span', { class: 'count', id: 'alert-count', hidden: !state.unread }, state.unread)], 'alerts'),
         link(`#/u/${me.SystemUserId}`, 'Profile', 'me'),
         me.IsAdmin && link('#/admin', 'Admin', 'admin'),
         h('button', { class: 'link', style: 'margin-left:8px', onclick: () => signOut() }, 'Sign out')))),
@@ -272,12 +276,82 @@ function route () {
     people: renderPeople,
     u: () => renderProfile(Number(id)),
     s: () => renderThread(Number(id)),
+    alerts: renderAlerts,
     admin: renderAdmin
   }[page] || renderHome
   attempt(view)()
+  if (page !== 'alerts') refreshUnread()
 }
 
 window.addEventListener('hashchange', route)
+
+// ---------- alerts ----------
+
+function showUnread (count) {
+  state.unread = count
+  const badge = document.getElementById('alert-count')
+  if (badge) {
+    badge.textContent = count
+    badge.hidden = !count
+  }
+  if (state.settings) document.title = `${count ? `(${count}) ` : ''}${state.settings.SiteName}`
+}
+
+async function refreshUnread () {
+  if (!state.user || state.user.MustChangePassword || document.visibilityState !== 'visible') return
+  try {
+    showUnread((await api('GET', '/alerts?limit=0')).unreadCount)
+  } catch (error) {
+    // A failed check is not worth interrupting anyone; the next one will try again.
+  }
+}
+
+setInterval(refreshUnread, ALERT_POLL_MS)
+document.addEventListener('visibilitychange', refreshUnread)
+
+function alertText (alert) {
+  const who = userLink(alert.actor)
+  const quote = alert.statement && h('span', { class: 'excerpt' }, `“${alert.statement.Excerpt}”`)
+  switch (alert.Type) {
+    case 'Reply': return [who, ' replied: ', quote]
+    case 'Reaction': return [who, ` reacted ${REACTIONS[alert.Reaction] || ''} to `, quote]
+    case 'Connection': return [who, ` added you as ${alert.Nature === 'Friend' ? 'a friend' : 'an acquaintance'}.`]
+    default: return [who]
+  }
+}
+
+function alertTarget (alert) {
+  if (alert.Type === 'Connection') return `#/u/${alert.actor.SystemUserId}`
+  return `#/s/${alert.statement.ThreadStatementId}`
+}
+
+function alertItem (alert) {
+  return h('div', {
+    class: `alert${alert.IsRead ? '' : ' unread'}`,
+    onclick: event => { if (!event.target.closest('a')) location.hash = alertTarget(alert) }
+  },
+  h('div', {}, alertText(alert)),
+  h('a', { href: alertTarget(alert), class: 'time' }, relTime(alert.created_at)))
+}
+
+async function renderAlerts () {
+  const list = h('div', {})
+  const more = h('button', { style: 'display:none;margin:12px auto 0', onclick: () => load() }, 'Load more')
+  let before = null
+
+  const load = attempt(async () => {
+    const page = await api('GET', `/alerts?limit=20${before ? `&before=${before}` : ''}`)
+    list.append(...page.data.map(alertItem))
+    if (!list.children.length) list.append(h('p', { class: 'empty' }, 'Nothing yet. Replies, reactions and new connections show up here.'))
+    before = page.nextBefore
+    more.style.display = before ? 'block' : 'none'
+    // Opening this page counts as seeing them; the new ones stay highlighted until you leave.
+    if (page.unreadCount) showUnread((await api('PATCH', '/alerts', { IsRead: true })).unreadCount)
+  })
+
+  layout('alerts', h('div', { class: 'card' }, h('h2', {}, 'Alerts'), list, more))
+  await load()
+}
 
 // ---------- statements ----------
 

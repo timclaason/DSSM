@@ -8,6 +8,7 @@ const {
 } = require('../policy')
 const { hydrateStatement, hydrateStatements, hydratePosts } = require('../hydrate')
 const { STATEMENT_NATURE, REACTION_TYPE, USER_STATUS } = require('../lookups')
+const { alertReply, alertReaction, clearReaction } = require('../alerts')
 
 const statementSchema = Type.Object({
   Statement: Type.String({ minLength: 1 }),
@@ -62,8 +63,9 @@ class StatementsService {
     let nature = STATEMENT_NATURE.OriginalPost
     let OriginalStatementId = null
     let ReplyToStatementId = null
+    let parent = null
     if (data.ReplyToStatementId) {
-      const parent = await loadInteractable(knex, data.ReplyToStatementId, me)
+      parent = await loadInteractable(knex, data.ReplyToStatementId, me)
       nature = STATEMENT_NATURE.Reply
       // Threads are flat: every reply points at the thread's root.
       OriginalStatementId = parent.OriginalStatementId || parent.UserStatementId
@@ -84,6 +86,15 @@ class StatementsService {
       const [UserPostId] = await trx('UserPost').insert({
         UserStatementId, SystemUserId: me, StatementNatureId: nature
       })
+      if (parent) {
+        const recipientIds = [parent.SystemUserId]
+        if (OriginalStatementId !== parent.UserStatementId) {
+          const root = await trx('UserStatement').where('UserStatementId', OriginalStatementId)
+            .first('SystemUserId', 'IsDeleted')
+          if (root && !root.IsDeleted) recipientIds.push(root.SystemUserId)
+        }
+        await alertReply(trx, { actorId: me, replyId: UserStatementId, recipientIds })
+      }
       return trx('UserPost').where('UserPostId', UserPostId).first()
     })
     return (await hydratePosts(knex, [post], me))[0]
@@ -187,6 +198,9 @@ class ReactionsService {
     } else {
       await knex('UserReaction').insert({ ...key, ReactionTypeId })
     }
+    await alertReaction(knex, {
+      actorId: me, statementId: statement.UserStatementId, authorId: statement.SystemUserId, reactionTypeId: ReactionTypeId
+    })
     return hydrateStatement(knex, statement.UserStatementId, me)
   }
 
@@ -195,6 +209,7 @@ class ReactionsService {
     const knex = this.app.get('knex')
     const me = params.user.SystemUserId
     await knex('UserReaction').where({ UserStatementId: id, SystemUserId: me }).del()
+    await clearReaction(knex, { actorId: me, statementId: Number(id) })
     const statement = await hydrateStatement(knex, Number(id), me)
     if (!statement) throw new NotFound('No such statement.')
     return statement

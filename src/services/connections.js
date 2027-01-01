@@ -8,6 +8,7 @@ const { validate, Type, Id } = require('../validate')
 const { getSettings, assertCanParticipate, assertDailyLimit, hasBlocked } = require('../policy')
 const { publicUser, toIso } = require('../hydrate')
 const { CONNECTION_NATURE, CONNECTION_NATURE_NAME, USER_STATUS } = require('../lookups')
+const { alertConnection, clearConnection } = require('../alerts')
 
 const SOCIAL = [CONNECTION_NATURE.Friend, CONNECTION_NATURE.Acquaintance]
 
@@ -77,6 +78,9 @@ class ConnectionsService {
       }
       await knex('Connection').insert({ SystemUserId1: me, SystemUserId2: target, ConnectionNatureId: natureId })
     }
+    await alertConnection(knex, {
+      actorId: me, targetId: target, natureId, previousNatureId: existing ? existing.ConnectionNatureId : null
+    })
     return this._one(knex, { 'c.SystemUserId1': me, 'c.SystemUserId2': target })
   }
 
@@ -85,6 +89,7 @@ class ConnectionsService {
     const found = await this._one(knex, { 'c.ConnectionId': id, 'c.SystemUserId1': params.user.SystemUserId })
     if (!found) throw new NotFound('No such connection.')
     await knex('Connection').where('ConnectionId', id).del()
+    await clearConnection(knex, { actorId: params.user.SystemUserId, targetId: found.user.SystemUserId })
     return found
   }
 
