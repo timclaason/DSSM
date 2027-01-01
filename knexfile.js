@@ -1,13 +1,22 @@
 const path = require('path');
 
-// SQLite only for now (see issue #2). Foreign keys are off by default in SQLite,
-// so every pooled connection turns them on.
+// SQLite only for now (see issue #2). Each connection turns on foreign keys (off by
+// default in SQLite), write-ahead logging (readers don't wait on writers, and
+// backups can run while the site is up), and a short wait instead of failing
+// immediately when the database is busy.
+const PRAGMAS = ['foreign_keys = ON', 'journal_mode = WAL', 'busy_timeout = 5000'];
+
 const base = {
   client: 'sqlite3',
   useNullAsDefault: true,
   migrations: { directory: path.join(__dirname, 'migrations') },
   pool: {
-    afterCreate: (conn, done) => conn.run('PRAGMA foreign_keys = ON', done)
+    afterCreate: (conn, done) => {
+      const next = i => i === PRAGMAS.length
+        ? done(null, conn)
+        : conn.run(`PRAGMA ${PRAGMAS[i]}`, err => err ? done(err, conn) : next(i + 1));
+      next(0);
+    }
   }
 };
 

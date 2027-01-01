@@ -1,10 +1,10 @@
 const { KnexService } = require('@feathersjs/knex')
-const { authenticate } = require('@feathersjs/authentication')
 const { hooks: { hashPassword } } = require('@feathersjs/authentication-local')
 const { BadRequest, Forbidden, MethodNotAllowed, NotFound } = require('@feathersjs/errors')
 const { validate, Type } = require('../validate')
 const { getSettings, hiddenUserIds } = require('../policy')
 const { toIso } = require('../hydrate')
+const { requireAuth } = require('../security')
 const { USER_STATUS, USER_STATUS_NAME, CONNECTION_NATURE } = require('../lookups')
 
 const Name = Type.String({ minLength: 1, maxLength: 100 })
@@ -25,7 +25,8 @@ const profilePatchSchema = Type.Object({
   FirstName: Type.Optional(Name),
   LastName: Type.Optional(Name),
   Bio: Type.Optional(Type.Union([Bio, Type.Null()])),
-  Password: Type.Optional(Password)
+  Password: Type.Optional(Password),
+  CurrentPassword: Type.Optional(Type.String({ maxLength: 200 }))
 }, { additionalProperties: false, minProperties: 1 })
 
 const disallowExternal = context => {
@@ -36,6 +37,7 @@ const disallowExternal = context => {
 const prepareCreate = async context => {
   const knex = context.app.get('knex')
   const external = Boolean(context.params.provider)
+  if (external) context.app.get('limiters').signupIp.check(context.params.ip || 'unknown')
   const { IsAdmin, UserStatusId, ...fields } = context.data
   // Outside callers may not send IsAdmin or UserStatusId at all.
   validate(registrationSchema, external ? context.data : fields)
@@ -64,15 +66,43 @@ const prepareCreate = async context => {
   context.data = data
 }
 
-/** Users may edit only their own profile, and only these fields. */
-const preparePatch = context => {
+/** Count a successful sign-up against the caller's IP address. */
+const countSignup = context => {
+  if (context.params.provider) context.app.get('limiters').signupIp.hit(context.params.ip || 'unknown')
+}
+
+/**
+ * Users may edit only their own profile, and only these fields. Changing the
+ * password needs the current one (unless an admin just reset it), clears any
+ * forced change, and ends every existing session, including this one.
+ */
+const preparePatch = async context => {
   if (!context.params.provider) return
   const { user } = context.params
   if (Number(context.id) !== user.SystemUserId) {
     throw new Forbidden('You can only edit your own profile.')
   }
   validate(profilePatchSchema, context.data)
-  context.data = { ...context.data, updated_at: context.app.get('knex').fn.now() }
+  const knex = context.app.get('knex')
+  const { CurrentPassword, ...data } = context.data
+
+  if (user.MustChangePassword && !data.Password) {
+    throw new BadRequest('Choose a new password first.')
+  }
+  if (data.Password) {
+    if (!user.MustChangePassword) {
+      const raw = await knex('SystemUser').where('SystemUserId', user.SystemUserId).first()
+      const [local] = context.app.service('authentication').getStrategies('local')
+      try {
+        await local.comparePassword(raw, CurrentPassword || '')
+      } catch (error) {
+        throw new BadRequest('Your current password is incorrect.')
+      }
+    }
+    data.TokenVersion = knex.raw('?? + 1', ['TokenVersion'])
+    data.MustChangePassword = false
+  }
+  context.data = { ...data, updated_at: knex.fn.now() }
 }
 
 /** Outside callers may only filter on a few safe fields (never Email or Password). */
@@ -124,16 +154,19 @@ const formatUser = (record, viewer, external) => {
   const out = {
     ...record,
     IsAdmin: Boolean(record.IsAdmin),
+    MustChangePassword: Boolean(record.MustChangePassword),
     Status: USER_STATUS_NAME[record.UserStatusId],
     created_at: toIso(record.created_at),
     updated_at: toIso(record.updated_at)
   }
   if (!external) return out
   delete out.Password
+  delete out.TokenVersion
   const canSeePrivate = !viewer || viewer.IsAdmin || viewer.SystemUserId === record.SystemUserId
   if (!canSeePrivate) {
     delete out.Email
     delete out.StatusGoodUntil
+    delete out.MustChangePassword
   }
   return out
 }
@@ -170,15 +203,16 @@ module.exports = app => {
 
   app.service('users').hooks({
     before: {
-      find: [authenticate('jwt'), sanitizeFind],
-      get: [authenticate('jwt'), guardGet],
+      find: [...requireAuth, sanitizeFind],
+      get: [...requireAuth, guardGet],
       create: [prepareCreate, hashPassword('Password')],
       update: [disallowExternal],
-      patch: [authenticate('jwt'), preparePatch, hashPassword('Password')],
+      patch: [...requireAuth, preparePatch, hashPassword('Password')],
       remove: [disallowExternal]
     },
     after: {
       all: [formatResult],
+      create: [countSignup],
       get: [addConnection]
     }
   })

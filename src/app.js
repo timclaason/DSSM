@@ -1,7 +1,7 @@
 const path = require('path')
 const { feathers } = require('@feathersjs/feathers')
 const {
-  koa, rest, bodyParser, errorHandler, parseAuthentication, serveStatic
+  koa, rest, bodyParser, parseAuthentication, serveStatic
 } = require('@feathersjs/koa')
 
 const authentication = require('./authentication')
@@ -11,20 +11,33 @@ const connections = require('./services/connections')
 const statements = require('./services/statements')
 const feed = require('./services/feed')
 const admin = require('./services/admin')
+const { createLimiters } = require('./ratelimit')
+const { securityHeaders, clientIp, httpErrorHandler, hideInternalErrors } = require('./security')
 
 /**
  * Build the DSSM application.
- * @param {{ knex: import('knex').Knex, secret: string, publicDir?: string }} options
+ * @param {object} options
+ * @param {import('knex').Knex} options.knex
+ * @param {string} options.secret  signs sign-in tokens
+ * @param {boolean} [options.trustProxy]  trust X-Forwarded-For/-Proto from a reverse proxy
+ * @param {object} [options.limits]  overrides for src/ratelimit.js DEFAULT_LIMITS
+ * @param {string} [options.publicDir]
  */
-function createApp ({ knex, secret, publicDir = path.join(__dirname, '..', 'public') }) {
+function createApp ({
+  knex, secret, trustProxy = false, limits, publicDir = path.join(__dirname, '..', 'public')
+}) {
   const app = koa(feathers())
+  app.proxy = trustProxy
   app.set('knex', knex)
   app.set('secret', secret)
+  app.set('limiters', createLimiters(limits))
 
-  app.use(errorHandler())
+  app.use(httpErrorHandler())
+  app.use(securityHeaders())
   app.use(serveStatic(publicDir))
+  app.use(clientIp())
   app.use(parseAuthentication())
-  app.use(bodyParser())
+  app.use(bodyParser({ jsonLimit: '512kb' }))
   app.configure(rest())
 
   // users must exist before authentication, which uses it as its entity service.
@@ -36,13 +49,7 @@ function createApp ({ knex, secret, publicDir = path.join(__dirname, '..', 'publ
   app.configure(feed)
   app.configure(admin)
 
-  app.hooks({
-    error: {
-      all: [context => {
-        if (!context.error.code || context.error.code >= 500) console.error(context.error)
-      }]
-    }
-  })
+  app.hooks({ error: { all: [hideInternalErrors] } })
   return app
 }
 
