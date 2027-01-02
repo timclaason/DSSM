@@ -96,7 +96,10 @@ gets and renews the HTTPS certificate automatically and is the only thing expose
 internet. DSSM keeps its data in the `dssm-data` volume.
 
 - Logs: `docker compose logs -f dssm`
-- Update: `git pull && docker compose up -d --build`
+- Update: `git pull && docker compose pull && docker compose up -d`. This uses the
+  published image, `ghcr.io/timclaason/dssm`. To stay on one release, add
+  `DSSM_VERSION=0.1.0` to `.env`. To run your own changes, replace the `image:` line in
+  `docker-compose.yml` with `build: .` and use `docker compose up -d --build`
 - Back up: `docker compose exec dssm npm run backup -- /data/backups`, then copy the
   backup out of the volume along with `secret.key`, e.g. with
   `docker compose cp dssm:/data ./dssm-data-copy`
