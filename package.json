@@ -8,7 +8,8 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "test": "NODE_ENV=test node --test --test-timeout=30000 test/*.test.js",
-    "backup": "node scripts/backup.js"
+    "backup": "node scripts/backup.js",
+    "demo": "node scripts/demo.js"
   },
   "repository": {
     "type": "git",
