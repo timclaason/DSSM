@@ -1,36 +1,79 @@
-<h3 align="center">
-	DSSM
-</h3>
+<h1 align="center">DSSM</h1>
 
-DSSM lets you stand up your own small social media site on the fly. Start it, name your
-site, set its house rules, and create the first administrator account, all from the
-browser. People can then sign up, post, reply, share, react, and connect with each other.
+<p align="center">
+  <strong>Damn Small Social Media</strong>: your own small social network, running in one command.
+</p>
 
-## Running it
+<p align="center">
+  <a href="https://github.com/timclaason/DSSM/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/timclaason/DSSM/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
+  <img alt="Node 20+" src="https://img.shields.io/badge/node-20%2B-brightgreen">
+  <a href="CONTRIBUTING.md"><img alt="Contributions welcome" src="https://img.shields.io/badge/contributions-welcome-orange"></a>
+</p>
 
-Requires Node.js 20 or later.
+<p align="center">
+  <img src="docs/images/feed.png" alt="The home feed of a DSSM site called Maple Street Makers, with posts, reactions and a share" width="720">
+</p>
+
+DSSM is a self-hosted social network for a club, a neighborhood, a classroom, a team, or a
+group of friends: people who want a place of their own, without ads, algorithms or
+someone else's rules. You start it, name your site, set the house rules, and make
+yourself its administrator, all from the browser. Then people sign up, post, reply,
+react, share and connect.
+
+It is deliberately small. One Node.js process, one SQLite file, no build step, and a
+frontend in plain JavaScript you can read in an afternoon.
+
+## Try it
+
+You need [Node.js](https://nodejs.org) 20 or later.
 
 ```sh
+git clone https://github.com/timclaason/DSSM.git && cd DSSM
 npm install
-npm start          # or: npm run dev, to restart on file changes
+npm run demo
 ```
 
-Open http://localhost:3030. On the first visit you get the setup screen. After setup,
-visitors see your site's sign-in page.
+Open http://localhost:3030 and sign in as `rosa@example.com` with the password
+`demo-password`. The demo is a small fictional community with posts, replies, reactions
+and alerts, and it has its own database, so you can click around freely.
 
-Migrations run automatically at startup. `npm run init` still runs them on their own.
+To start your own site instead, run `npm start` and open http://localhost:3030. The
+first visit shows the setup screen. For a real, public site, see
+[Running it for real](#running-it-for-real); it's one `docker compose up` behind
+automatic HTTPS.
 
-| Environment variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `3030` | Port to listen on |
-| `NODE_ENV` | `development` | Which `knexfile.js` environment to use |
-| `DSSM_DB` | `db/dev.db3` (`db/prod.db3` in production) | SQLite database file |
-| `HOST` | `0.0.0.0` | Address to listen on (`127.0.0.1` to accept only local connections) |
-| `DSSM_SECRET` | generated into `secret.key` next to the database | Secret used to sign sign-in tokens |
-| `DSSM_TRUST_PROXY` | off | Set to `1` only behind a reverse proxy (see below) |
+## What you get
 
-To start over with a fresh site, stop the server and delete the database file
-(and its `-wal` and `-shm` files, if present).
+- **Your site, your rules.** Name and tagline; daily limits on posts, replies, shares and
+  new connections; a character limit; optional approval of new members; and automatic
+  deletion of old posts if you want it.
+- **The social basics.** Posts, replies in threads, shares, reactions (👍 ❤️ 👎 😠), and
+  profiles.
+- **Connections on your terms.** Friends and acquaintances fill your feed. Mute hides
+  someone; block also stops them from interacting with you. Nobody gets an alert when
+  they're muted or blocked.
+- **A feed without an algorithm.** Your connections' posts, newest first, plus an
+  "Everyone" view.
+- **Alerts** for replies, reactions and new connections, with an unread count in the header.
+- **Moderation.** Verify, limit to reading, suspend (for a set number of days if you like),
+  ban, reinstate, reset passwords, and appoint other admins.
+- **Sensible security.** Sign-in rate limits, sessions that end when a password changes,
+  security headers, and no internal details in error messages.
+- **Easy to run.** Docker Compose with Caddy for automatic HTTPS, or a systemd unit, plus
+  a health check, clean shutdowns and safe live backups.
+- **Light and dark**, following your system setting.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/setup.png" alt="The setup screen, where the site gets its name, house rules and first administrator"><br><sub>Setting up a new site</sub></td>
+    <td width="50%"><img src="docs/images/thread.png" alt="A thread with the original post and a reply"><br><sub>A thread</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/alerts.png" alt="The alerts page listing reactions, replies and new friends"><br><sub>Alerts</sub></td>
+    <td width="50%"><img src="docs/images/feed-dark.png" alt="The home feed in dark mode"><br><sub>Dark mode</sub></td>
+  </tr>
+</table>
 
 ## Running it for real
 
@@ -110,34 +153,21 @@ but everyone has to sign in again. To restore, stop DSSM, put the backup file at
 - Security headers (Content-Security-Policy, X-Frame-Options, and HSTS over HTTPS), a
   512 KB limit on request bodies, and no internal error details in responses.
 
-## Tests
+## Configuration
 
-```sh
-npm test
-```
+Everything is set through environment variables; none are required.
 
-The tests start a real server against an in-memory database and exercise the API over HTTP.
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3030` | Port to listen on |
+| `NODE_ENV` | `development` | Which `knexfile.js` environment to use |
+| `DSSM_DB` | `db/dev.db3` (`db/prod.db3` in production) | SQLite database file |
+| `HOST` | `0.0.0.0` | Address to listen on (`127.0.0.1` to accept only local connections) |
+| `DSSM_SECRET` | generated into `secret.key` next to the database | Secret used to sign sign-in tokens |
+| `DSSM_TRUST_PROXY` | off | Set to `1` only behind a reverse proxy (see below) |
 
-## What's in it
-
-- **Setup and settings:** site name and tagline, daily limits on posts, replies, shares and
-  new connections, a character limit, an optional rule that new members wait for
-  verification, and automatic deletion of posts after a set number of days.
-- **Accounts:** sign up, sign in (email and password, JWT), profile editing.
-- **Statements:** posts, replies (threads are flat: every reply points at the thread's root
-  and remembers whom it answers), shares, reactions (Like, Love, Dislike, Angry) and soft deletion.
-- **Connections:** Friend and Acquaintance put someone's posts in your feed, Mute hides
-  them, and Block also stops them from replying to, reacting to or sharing your posts.
-- **Feed:** your posts plus your connections', newest first; an "Everyone" view; and
-  per-person profile feeds.
-- **Alerts:** when someone replies to you (or in a thread you started), reacts to your
-  statement, or adds you as a friend or acquaintance. The header shows how many are
-  unread. Nobody is alerted about people they've muted or blocked, changing a reaction
-  doesn't send a second alert, and taking a reaction back or unfriending quietly removes
-  it. Read alerts are deleted after 90 days.
-- **Administration:** verify, limit to reading, suspend (optionally for some days), ban,
-  reinstate, and grant or remove admin rights. Bans and suspensions take effect on the
-  person's next request.
+To start over with a fresh site, stop the server and delete the database file
+(and its `-wal` and `-shm` files, if present).
 
 ## API
 
@@ -161,30 +191,24 @@ REST, built with [Feathers](https://feathersjs.com) on Koa. Send the token from
 | `PATCH /alerts/:id`, `PATCH /alerts` | `{ IsRead }` for one alert, or for all of yours |
 | `POST /admin-actions` | Admins: `{ SystemUserId, Action, Days? }`, where Action is verify, activate, limit, suspend, ban, promote, demote or reset-password (which returns `TemporaryPassword`) |
 
-## Layout
+## Roadmap
 
-```
-index.js            starts the server and handles shutdown signals
-src/server.js       start and clean stop
-src/health.js       GET /health
-Dockerfile, docker-compose.yml, deploy/   ready-made deployments
-knexfile.js         database configuration (SQLite)
-migrations/         schema
-src/app.js          wires the Feathers app together
-src/services/       one file per area of the API
-src/policy.js       account status, limits, blocking rules
-src/security.js     headers, error hiding, the shared sign-in check
-src/ratelimit.js    sign-in and sign-up limits
-src/alerts.js       when alerts are created and removed
-scripts/backup.js   npm run backup
-src/hydrate.js      builds the statement and post objects the API returns
-public/             the browser app (plain HTML, CSS and JavaScript)
-test/               end-to-end tests
-```
+What's planned, roughly in order: image uploads, privacy settings and search, direct
+messages, polls, invites, groups, and instant alerts over websockets. Each one is (or will
+be) an issue; see the [open issues](https://github.com/timclaason/DSSM/issues).
 
-## Planned
+## Contributing
 
-See https://github.com/timclaason/DSSM/issues. Still to come: polls and direct messages
-(#7, #8), invites (#6), search by post text and privacy settings (#12), and groups (#13).
-Alerts arrive by checking every 30 seconds; pushing them instantly over a websocket could
-come later.
+Contributions are welcome, from typo fixes to whole features. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md): it covers setting up, running the tests, how the code
+is laid out, and how to pick something to work on. Issues labeled
+[good first issue](https://github.com/timclaason/DSSM/labels/good%20first%20issue) are a
+good place to begin, and questions are welcome in
+[Discussions](https://github.com/timclaason/DSSM/discussions).
+
+Please read the [Code of Conduct](CODE_OF_CONDUCT.md) before taking part, and report
+security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[Apache License 2.0](LICENSE).

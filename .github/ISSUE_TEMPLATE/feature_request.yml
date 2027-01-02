@@ -1,0 +1,31 @@
+name: Feature idea
+description: Suggest something DSSM should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        DSSM tries to stay small, so the most helpful ideas start from a real need. Not sure yet? Start a Discussion instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the need, not just the solution. Who is it for, and what gets in their way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like DSSM to do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Other ways you've considered
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Helping out
+      options:
+        - label: I'd like to work on this myself.
