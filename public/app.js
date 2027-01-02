@@ -76,6 +76,12 @@ function relTime (iso) {
   }
 }
 
+function timeLabel (iso) {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  return h('time', { datetime: date.toISOString(), title: date.toLocaleString() }, relTime(iso))
+}
+
 const fullName = u => `${u.FirstName} ${u.LastName}`
 const userLink = u => h('a', { href: `#/u/${u.SystemUserId}`, class: 'who' }, fullName(u))
 const formData = form => Object.fromEntries(new FormData(form).entries())
@@ -331,7 +337,7 @@ function alertItem (alert) {
     onclick: event => { if (!event.target.closest('a')) location.hash = alertTarget(alert) }
   },
   h('div', {}, alertText(alert)),
-  h('a', { href: alertTarget(alert), class: 'time' }, relTime(alert.created_at)))
+  h('a', { href: alertTarget(alert), class: 'time' }, timeLabel(alert.created_at)))
 }
 
 async function renderAlerts () {
@@ -411,7 +417,7 @@ function statementCard (s, { sharedBy, focus } = {}) {
     h('div', { class: 'row' },
       userLink(s.author),
       h('span', { class: 'handle' }, `@${s.author.Username}`),
-      h('span', { class: 'time' }, '· ', h('a', { href: `#/s/${s.UserStatementId}`, class: 'time' }, relTime(s.created_at)))),
+      h('span', { class: 'time' }, '· ', h('a', { href: `#/s/${s.UserStatementId}`, class: 'time' }, timeLabel(s.created_at)))),
     s.ReplyToUsername && h('div', { class: 'meta' }, 'Replying to ', h('a', { href: `#/s/${threadId}` }, `@${s.ReplyToUsername}`)),
     s.IsDeleted
       ? h('p', { class: 'body deleted' }, 'This post was deleted.')
