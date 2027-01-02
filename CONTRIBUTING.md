@@ -163,6 +163,20 @@ say what you did, what you expected, and what happened instead. Steps that repro
 
 Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## Releases
+
+Maintainers release by bumping the version and pushing a matching tag:
+
+```sh
+npm version 0.2.0 --no-git-tag-version   # updates package.json and package-lock.json
+# commit that through a pull request, then on main:
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The Release workflow checks that the tag matches `package.json`, checks that the image
+starts healthy, then publishes `ghcr.io/timclaason/dssm` for amd64 and arm64, tagged
+`0.2.0`, `0.2` and `latest`. Write the release notes on GitHub from the merged pull requests.
+
 ## License
 
 DSSM is licensed under the [Apache License 2.0](LICENSE). By contributing, you agree that

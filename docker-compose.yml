@@ -6,10 +6,13 @@
 # 4. Visit https://social.example.com and set up your site.
 #
 # DSSM itself is not published to the outside; only Caddy is.
+#
+# This uses the published image. To stay on one release, add DSSM_VERSION=0.1.0 to .env.
+# To run your own changes instead, replace the image line with:   build: .
 
 services:
   dssm:
-    build: .
+    image: ghcr.io/timclaason/dssm:${DSSM_VERSION:-latest}
     restart: unless-stopped
     environment:
       # Safe here because only Caddy can reach DSSM.

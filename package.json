@@ -1,6 +1,6 @@
 {
   "name": "dssm",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "DSSM: spin up your own small social media site on the fly.",
   "main": "index.js",
   "scripts": {
@@ -17,7 +17,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "Apache-2.0",
   "dependencies": {
     "@feathersjs/authentication": "^5.1.0",
     "@feathersjs/authentication-local": "^5.1.0",
